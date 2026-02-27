@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SkillSync AI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <h1 class="title">🚀 SkillSync AI</h1>
+    <p class="subtitle">Explainable & Fair Internship Matching Platform</p>
+
+    <div class="grid">
+
+        <!-- Student Card -->
+        <div class="card">
+            <h2>👩‍🎓 Add Student</h2>
+
+            <input id="studentName" placeholder="Student Name">
+
+            <label>Python</label>
+            <select id="python">
+                <option>Beginner</option>
+                <option>Intermediate</option>
+                <option>Advanced</option>
+            </select>
+
+            <label>SQL</label>
+            <select id="sql">
+                <option>Beginner</option>
+                <option>Intermediate</option>
+                <option>Advanced</option>
+            </select>
+
+            <button onclick="addStudent()">Add Student</button>
+        </div>
+
+        <!-- Internship Card -->
+        <div class="card">
+            <h2>🏢 Add Internship</h2>
+
+            <input id="internTitle" placeholder="Internship Title">
+            <label>Python Weight</label>
+            <input type="number" id="pythonWeight" min="1" max="5" value="3">
+
+            <label>SQL Weight</label>
+            <input type="number" id="sqlWeight" min="1" max="5" value="2">
+            <button type="button" onclick="addInternship()">Add Internship</button>
+            <h3>Generate Ranking</h3>
+            <button type="button" onclick="matchCandidates()">Match Candidates</button>
+        </div>
+
+    </div>
+
+    <!-- Results Section -->
+    <div class="results">
+        <h2>📊 Ranking Results</h2>
+        <div id="result"></div>
+    </div>
+
+</div>
+
+<script>
+
+function convertLevel(level) {
+    if (level === "Beginner") return 1;
+    if (level === "Intermediate") return 2;
+    if (level === "Advanced") return 3;
+    return 0;
+}
+
+async function addStudent() {
+
+    await fetch("http://127.0.0.1:5000/add_student", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            name: document.getElementById("studentName").value,
+            skills: {
+                Python: convertLevel(document.getElementById("python").value),
+                SQL: convertLevel(document.getElementById("sql").value)
+            }
+        })
+    });
+
+    alert("Student Added ✅");
+}
+
+
+
+async function addInternship() {
+
+    await fetch("http://127.0.0.1:5000/add_internship", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            title: document.getElementById("internTitle").value,
+            required_skills: {
+                Python: parseInt(document.getElementById("pythonWeight").value),
+                SQL: parseInt(document.getElementById("sqlWeight").value)
+            }
+        })
+    });
+
+    alert("Internship Added ✅");
+}
+
+async function matchCandidates() {
+
+    const res = await fetch("http://127.0.0.1:5000/match");
+    const data = await res.json();
+
+    if (!data || data.length === 0) {
+        document.getElementById("result").innerHTML =
+            "<p>No students or internship available.</p>";
+        return;
+    }
+
+    let totalStudents = data.length;
+    let avgMatch = Math.round(
+        data.reduce((sum, s) => sum + s.match_percent, 0) / totalStudents
+    );
+    let topScore = data[0].match_percent;
+
+    let html = `
+        <div class="dashboard-summary">
+            <div class="summary-card">
+                <h3>Total Candidates</h3>
+                <p>${totalStudents}</p>
+            </div>
+            <div class="summary-card">
+                <h3>Average Match %</h3>
+                <p>${avgMatch}%</p>
+            </div>
+            <div class="summary-card">
+                <h3>Top Match %</h3>
+                <p>${topScore}%</p>
+            </div>
+        </div>
+
+        <div class="compliance-badge">
+            ✔ Fair AI Compliance Enabled
+        </div>
+
+        <table class="ranking-table">
+            <tr>
+                <th>Rank</th>
+                <th>Name</th>
+                <th>Match %</th>
+                <th>Category</th>
+                <th>Details</th>
+            </tr>
+    `;
+
+    data.forEach((item, index) => {
+
+        let category = "";
+        let color = "";
+
+        if (item.match_percent >= 80) {
+            category = "Excellent";
+            color = "green";
+        } else if (item.match_percent >= 60) {
+            category = "Good";
+            color = "blue";
+        } else if (item.match_percent >= 40) {
+            category = "Moderate";
+            color = "orange";
+        } else {
+            category = "Low";
+            color = "red";
+        }
+
+        html += `
+            <tr>
+                <td>#${index + 1}</td>
+                <td>${item.name}</td>
+                <td>
+                    <div class="progress-bar">
+                        <div class="progress" style="width:${item.match_percent}%; background:${color}">
+                            ${item.match_percent}%
+                        </div>
+                    </div>
+                </td>
+                <td style="color:${color}; font-weight:bold;">
+                    ${category}
+                </td>
+                <td>
+                    <details>
+                        <summary>View</summary>
+                        <pre>${item.explanation}</pre>
+                    </details>
+                </td>
+            </tr>
+        `;
+    });
+
+    html += `</table>
+        <button class="download-btn" onclick="downloadCSV()">⬇ Download Shortlist</button>
+    `;
+
+    document.getElementById("result").innerHTML = html;
+
+    window.latestData = data;
+}
+
+function downloadCSV() {
+
+    let csv = "Rank,Name,Score,Match%\n";
+
+    window.latestData.forEach((item, index) => {
+        csv += `${index + 1},${item.name},${item.score},${item.match_percent}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "SkillSync_Ranking.csv";
+    a.click();
+}
+
+</script>
+
+
+</body>
+</html>

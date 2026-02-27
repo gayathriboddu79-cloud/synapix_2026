@@ -1,0 +1,2 @@
+students = []
+internships = []
